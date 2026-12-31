@@ -26,45 +26,34 @@ def _queue_player(base_url, headers, speaker):
     return next((s for s in response.json() if s["entity_id"].startswith(QUEUE_PLAYER_PREFIX)
                  and s.get("attributes", {}).get("target") == speaker), None)
 
-# Pool of "sassy" confirmation lines — when a control action SUCCEEDS, speak a random one straight
+# Pool of "polite" confirmation lines — when a control action SUCCEEDS, speak a random one straight
 # away (Action.RESPONSE) instead of calling the LLM a second time to phrase it -> saves ~4s/command
-# while keeping the sassy persona voice.
+# while keeping the polite persona voice.
 # Lines must be SHORT (fast TTS). Rare/error commands still let the LLM phrase the response (see hass_set_state).
 LAY_OK = {
-    # Turn on/off applies to MANY device types -> pick the line by TYPE (light/fan/other) so it fits,
-    # avoiding e.g. turning on a fan but saying "lit up bright".
-    "turn_on": {
-        "light": ["Lên đèn, sáng trưng", "Sáng nhà luôn đó", "Sáng choang nha mày", "Bật đèn rồi nha mày"],
-        "fan": ["Quạt chạy rồi nha mày", "Cho mát liền nè", "Gió tới đây cưng", "Quạt quay vù vù luôn", "Bật quạt cái rụp"],
-        "other": ["Bật rồi nha mày", "Ok bật cái rụp", "Bật rồi đó cưng", "Đó, chơi luôn", "Xong, bật rồi nha"],
-    },
-    "turn_off": {
-        "light": ["Tối thui liền", "Cúp đèn rồi nha", "Tối hù nha mày", "Tắt đèn cho đỡ tốn điện"],
-        "fan": ["Tắt quạt rồi nha mày", "Hết gió nha cưng", "Cho quạt nghỉ chút", "Quạt đứng im rồi đó"],
-        "other": ["Tắt rồi nha mày", "Cúp cái rụp", "Đậu xanh tắt rồi đó", "Đó, im re luôn", "Tắt cho đỡ tốn điện"],
-    },
-    "brightness_up": ["Sáng hơn rồi nha", "Thêm tí nắng cho mày", "Vặn sáng lên đó", "Chói chang luôn nè"],
-    "brightness_down": ["Dịu lại rồi nha", "Tối tối cho mơ màng", "Giảm sáng đó mày", "Êm dịu lại liền"],
-    "volume_up": ["To hơn rồi nha mày", "Quẩy lên nào", "Mở lớn cho đã", "Bự tiếng luôn nè"],
-    "volume_down": ["Nhỏ lại rồi nha", "Khẽ thôi cho êm", "Giảm tiếng đó mày", "Cho dịu lại tí"],
-    "volume_mute": ["Câm tiếng rồi nha", "Im re luôn nha mày", "Tắt tiếng cái rụp"],
-    "pause": ["Dừng rồi nha", "Ngưng cái đã", "Đứng hình tí", "Tạm dừng đó mày"],
-    "continue": ["Chơi tiếp nha", "Phát lại liền", "Quẩy tiếp nào", "Cho chạy tiếp đó"],
-    "next_track": ["Qua bài khác nè", "Đổi bài rồi nha mày", "Next cái rụp", "Chán hả, đổi nè", "Bài mới cho tươi"],
-    "shuffle_toggle": ["Đổi kiểu trộn bài rồi", "Xáo bài cho vui nha", "Trộn lên cho bất ngờ"],
-    "fan_speed_up": ["Quạt rồ ga rồi nha", "Mát hơn liền mày ơi", "Tăng gió cái rụp", "Lộng gió luôn nè"],
-    "fan_speed_down": ["Gió nhẹ lại rồi nha", "Dịu gió cho êm", "Giảm gió đó mày", "Hiu hiu lại tí"],
-    "fan_swing_on": ["Cho nó xoay nha mày", "Quay đầu lia lịa nè", "Bật xoay rồi đó"],
-    "fan_swing_off": ["Đứng yên một chỗ nha", "Thôi xoay rồi đó", "Khoá đầu lại nè"],
-    "fan_natural_wind": ["Gió tự nhiên cho mát nha", "Chỉnh gió như ngoài đồng đó"],
-    "fan_straight_wind": ["Thổi thẳng mặt cho đã nha", "Gió bạt mạng luôn nè"],
+    "turn_on": {"light": ["Mình đã bật đèn."], "fan": ["Mình đã bật quạt."], "other": ["Mình đã bật thiết bị."]},
+    "turn_off": {"light": ["Mình đã tắt đèn."], "fan": ["Mình đã tắt quạt."], "other": ["Mình đã tắt thiết bị."]},
+    "brightness_up": ["Mình đã tăng độ sáng."],
+    "brightness_down": ["Mình đã giảm độ sáng."],
+    "volume_up": ["Mình đã tăng âm lượng."],
+    "volume_down": ["Mình đã giảm âm lượng."],
+    "volume_mute": ["Mình đã cập nhật chế độ tắt tiếng."],
+    "pause": ["Mình đã tạm dừng."],
+    "continue": ["Mình đã phát tiếp."],
+    "next_track": ["Mình đã chuyển sang bài tiếp theo."],
+    "shuffle_toggle": ["Mình đã đổi chế độ phát ngẫu nhiên."],
+    "fan_speed_up": ["Mình đã tăng tốc độ quạt."],
+    "fan_speed_down": ["Mình đã giảm tốc độ quạt."],
+    "fan_swing_on": ["Mình đã bật chế độ quay quạt."],
+    "fan_swing_off": ["Mình đã tắt chế độ quay quạt."],
+    "fan_natural_wind": ["Mình đã bật chế độ gió tự nhiên."],
+    "fan_straight_wind": ["Mình đã bật chế độ gió thẳng."],
 }
-# Generic prefix when nothing matches (e.g. a command with a number: volume %, brightness %) -> keeps the number visible.
-GENERIC_OK_PREFIX = ["Đó, ", "Ok, ", "Rồi nha, ", "Xong, ", "Chuẩn bài, "]
+GENERIC_OK_PREFIX = ["Đã thực hiện: "]
 
 
 def _lay_ok(state_type, description, kind="other"):
-    """Returns one short sassy confirmation line for a successful command. kind = device type
+    """Returns one short polite confirmation line for a successful command. kind = device type
     (light/fan/other), only used for turn_on/turn_off."""
     pool = LAY_OK.get(state_type)
     if isinstance(pool, dict):  # turn_on/turn_off: pick by device type
@@ -155,9 +144,9 @@ def hass_set_state(conn: "ConnectionHandler", entity_id="", state=None):
     try:
         ok, text = handle_hass_set_state(conn, entity_id, state)
         if ok:
-            # Success: speak a random sassy line straight away, do NOT call the LLM a second time -> ~4s faster per command.
+            # Success: speak a random polite line straight away, do NOT call the LLM a second time -> ~4s faster per command.
             return ActionResponse(Action.RESPONSE, None, text)
-        # Error / refused / device not in the house: let the LLM phrase a response with some flair (rare case).
+        # Error / refused / device not in the house: let the LLM phrase a response politely (rare case).
         return ActionResponse(Action.REQLLM, text, None)
     except asyncio.TimeoutError:
         logger.bind(tag=TAG).error("set Home Assistant State timeout")
@@ -350,7 +339,7 @@ def handle_hass_set_state(conn: "ConnectionHandler", entity_id, state):
         f"Set state:{description},url:{url},return_code:{response.status_code}"
     )
     if response.status_code == 200:
-        # Success -> a random sassy line based on device TYPE, spoken directly (no extra LLM round-trip).
+        # Success -> a random polite line based on device TYPE, spoken directly (no extra LLM round-trip).
         return (True, _lay_ok(state["type"], description, _device_kind(conn, entity_id)))
     else:
         return (False, f"Không đổi được, Home Assistant trả mã {response.status_code}")

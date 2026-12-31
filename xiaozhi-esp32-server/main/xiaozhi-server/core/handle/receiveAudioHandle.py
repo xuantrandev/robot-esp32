@@ -151,7 +151,7 @@ async def no_voice_close_connect(conn: "ConnectionHandler", have_voice):
 async def max_out_size(conn: "ConnectionHandler"):
     # 播放超出最大输出字数的提示
     conn.client_abort = False
-    text = "Xin lỗi, giờ tao đang bận chút việc, mai giờ này mình tám tiếp nha, hẹn rồi đó! Mai không gặp không về, bái bai!"
+    text = "Mình đã đạt giới hạn sử dụng hôm nay. Bạn vui lòng thử lại vào ngày mai nhé."
     await send_stt_message(conn, text)
     file_path = "config/assets/max_output_size.wav"
     opus_packets = await audio_to_data(file_path)

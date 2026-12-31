@@ -665,4 +665,4 @@ def get_system_error_response(config: dict) -> str:
     Returns:
         str: 系统错误时的回复
     """
-    return config.get("system_error_response", "Đầu tao lag xíu rồi, mày hỏi lại phát nha")
+    return config.get("system_error_response", "Mình gặp sự cố khi xử lý yêu cầu. Bạn vui lòng thử lại nhé.")

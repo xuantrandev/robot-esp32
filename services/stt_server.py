@@ -1,13 +1,15 @@
 """
-STT server: OpenAI-compatible /v1/audio/transcriptions for Vietnamese, ChunkFormer RNN-T on CPU.
+STT server: OpenAI-compatible English/Vietnamese TinyASR on CPU (ChunkFormer rollback).
 xiaozhi-server (ASR type=openai) calls into this.
-Run:  ./run_stt.sh   (port 8001, venv .venv-chunkformer)
+Deploy through setup/compose.sh; port 8001. Native launchers are rollback only.
 
 2026-12-04: ChunkFormer replaced PhoWhisper-large (MLX). On 9 R1 commands with known answers the
 RNN-T model got 8 right (WER 2%) against PhoWhisper's 6 (11%), at 0.14s a clip against 1.25s. Bench
 and clips: /Volumes/Data2/dev/asr-bench. It needs its own venv: its deps pin torch/transformers apart
 from the other services.
 """
+import asyncio
+import atexit
 import glob
 import math
 import os
@@ -21,8 +23,7 @@ from datetime import datetime
 import numpy as np
 import soundfile as sf
 import uvicorn
-from chunkformer import ChunkFormerModel
-from fastapi import FastAPI, File, Form, UploadFile
+from fastapi import FastAPI, File, Form, UploadFile, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
@@ -162,7 +163,17 @@ def _save_audio(src_path, text):
         log(f"lưu audio lỗi: {e}")
 
 
-_model = ChunkFormerModel.from_pretrained(MODEL_PATH)
+ENGINE = os.environ.get("STT_ENGINE", "chunkformer")
+if ENGINE == "tinyasr":
+    from tinyasr_backend import TinyASR
+    MODEL_PATH = os.environ.get("TINYASR_MODEL_PATH", os.path.join(HERE, "models", "tinyasr"))
+    _model = TinyASR(MODEL_PATH, int(os.environ.get("TINYASR_THREADS", "2")), int(os.environ.get("TINYASR_BEAM", "4")))
+    atexit.register(_model.close)
+elif ENGINE == "chunkformer":
+    from chunkformer import ChunkFormerModel
+    _model = ChunkFormerModel.from_pretrained(MODEL_PATH)
+else:
+    raise RuntimeError("Unknown STT_ENGINE")
 log(f"model '{MODEL_PATH}' (CPU)")
 
 # The keep-warm thread and the request handler run the model from different OS threads.
@@ -171,17 +182,19 @@ _model_lock = threading.Lock()
 _last_activity = time.time()
 
 
-def _decode(path):
+def _decode(path, language="auto"):
     with _model_lock:
+        if ENGINE == "tinyasr":
+            return _model.decode(path, language)
         return _model.endless_decode(audio_path=path, chunk_size=64, left_context_size=128,
                                      right_context_size=128, total_batch_duration=1800,
                                      return_timestamps=False).strip()
 
 
-def _transcribe(path):
+def _transcribe(path, language="auto"):
     global _last_activity
     _last_activity = time.time()
-    return _decode(path)
+    return _decode(path, language)
 
 
 # endless_decode reads only from a path.
@@ -214,7 +227,8 @@ _vad_model = None
 if VAD_ENABLED:
     try:
         from silero_vad import get_speech_timestamps, load_silero_vad
-        _vad_model = load_silero_vad()
+        # Use CPU ONNX so VAD does not depend on the TorchScript loader.
+        _vad_model = load_silero_vad(onnx=True)
         log("Silero VAD sẵn sàng")
     except Exception as e:
         log(f"VAD load lỗi (tắt VAD): {e}")
@@ -243,7 +257,7 @@ app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], all
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "model": MODEL_PATH, "device": "cpu"}
+    return {"status": "ok", "model": MODEL_PATH, "device": "cpu", "engine": ENGINE, "languages": ["en", "vi"] if ENGINE == "tinyasr" else ["vi"], "ready": True}
 
 
 @app.get("/config")
@@ -279,7 +293,9 @@ def set_config(key: str, value: str):
 
 
 @app.post("/v1/audio/transcriptions")
-async def transcribe(file: UploadFile = File(...), model: str = Form(None)):
+async def transcribe(file: UploadFile = File(...), model: str = Form(None), language: str = Form("auto")):
+    if language not in ("auto", "en", "vi") or (ENGINE == "chunkformer" and language == "en"):
+        raise HTTPException(400, "Unsupported language")
     suffix = os.path.splitext(file.filename or "audio.wav")[1] or ".wav"
     with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
         tmp.write(await file.read())
@@ -299,7 +315,11 @@ async def transcribe(file: UploadFile = File(...), model: str = Form(None)):
             _save_audio(path, "VAD_no_speech")
             return JSONResponse({"text": ""})
         t0 = time.perf_counter()
-        text = _transcribe(path)
+        try:
+            text = await asyncio.to_thread(_transcribe, path, language)
+        except Exception:
+            log("recognition failed", level="ERROR")
+            raise HTTPException(503, "Speech recognition unavailable")
         dt = time.perf_counter() - t0
         _save_audio(path, text)
     finally:

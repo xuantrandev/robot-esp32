@@ -1,3 +1,4 @@
+from core.utils.service_errors import notify_service_error_from_worker
 import os
 import re
 import time
@@ -308,6 +309,7 @@ class TTSProviderBase(ABC):
                 logger.bind(tag=TAG).error(
                     f"TTS failed: {original_text}, check network/service"
                 )
+                notify_service_error_from_worker(self.conn, "tts", getattr(self, "current_sentence_id", None))
             return None
         else:
             tmp_file = self.generate_filename()
@@ -334,6 +336,8 @@ class TTSProviderBase(ABC):
                     logger.bind(tag=TAG).error(
                         f"TTS failed: {original_text}, check network/service"
                     )
+                    notify_service_error_from_worker(self.conn, "tts", getattr(self, "current_sentence_id", None))
+                    return None
                 self.tts_audio_queue.put((SentenceType.FIRST, None, original_text, getattr(self, 'current_sentence_id', None)))
                 self._process_audio_file_stream(tmp_file, callback=opus_handler)
             except Exception as e:
@@ -552,6 +556,7 @@ class TTSProviderBase(ABC):
                 if sent or time.monotonic() > retry_deadline:
                     break
         logger.bind(tag=TAG).error(f"TTS failed: {original_text}, check network/service")
+        notify_service_error_from_worker(self.conn, "tts", sentence_id)
 
     def tts_text_priority_thread(self):
         while not self.conn.stop_event.is_set():

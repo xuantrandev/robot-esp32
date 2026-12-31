@@ -107,7 +107,7 @@ async def sendAudioMessage(conn: "ConnectionHandler", sentenceType, audios, text
         conn.logger.bind(tag=TAG).debug("Stale calling flag detected on LAST, resetting")
         conn.calling = False
     if not conn.calling and sentenceType == SentenceType.LAST:
-        # Chuông "tới lượt mày": phát cuối câu trả lời, ngay trước khi robot về lắng nghe.
+        # Chuông "tới lượt bạn": phát cuối câu trả lời, ngay trước khi robot về lắng nghe.
         # Bỏ qua nếu sắp đóng phiên (đã có tiếng tạm biệt) hoặc kết nối text-only (Telegram).
         if (
             conn.config.get("listen_start_sound", False)
@@ -338,7 +338,7 @@ async def send_tts_message(conn: "ConnectionHandler", state, text=None):
     """发送 TTS 状态消息"""
     if text is None and state == "sentence_start":
         return
-    message = {"type": "tts", "state": state, "session_id": conn.session_id}
+    message = {"type": "tts", "state": state, "session_id": conn.session_id, "turn_id": conn.sentence_id}
     if text is not None:
         clean = _strip_cjk(text)
         if getattr(conn, "text_only", False):

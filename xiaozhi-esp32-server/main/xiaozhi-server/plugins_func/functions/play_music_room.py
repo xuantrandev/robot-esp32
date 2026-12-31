@@ -78,10 +78,10 @@ def play_music_room(conn, query: str, room: str):
     try:
         if room not in ROOM_MAP:
             return ActionResponse(action=Action.RESPONSE, result="?",
-                                  response="Phòng nào vậy mày? Bếp, phòng mẹ hay phòng Lượm?")
+                                  response="Bạn muốn mở nhạc ở phòng nào?")
         roomname = ROOM_MAP[room][1]
         if not conn.loop.is_running():
-            return ActionResponse(action=Action.RESPONSE, result="busy", response="Khoan chút nha mày.")
+            return ActionResponse(action=Action.RESPONSE, result="busy", response="Bạn chờ mình một chút nhé.")
         # run in the background (blocking HTTP calls) so it doesn't block the event loop
         # run_coroutine_threadsafe: plugins run on a worker thread, where loop.create_task is unsafe.
         task = asyncio.run_coroutine_threadsafe(_run(conn, query, room), conn.loop)
@@ -97,7 +97,7 @@ def play_music_room(conn, query: str, room: str):
                               response=f"Đang mở nhạc {query} ở {roomname} nha.")
     except Exception as e:
         logger.bind(tag=TAG).error(f"play_music_room: {e}")
-        return ActionResponse(action=Action.RESPONSE, result=str(e), response="Mở nhạc trục trặc rồi mày.")
+        return ActionResponse(action=Action.RESPONSE, result=str(e), response="Dịch vụ phát nhạc đang gặp sự cố. Bạn vui lòng thử lại sau nhé.")
 
 
 async def _run(conn, query, room):

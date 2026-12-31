@@ -6,4 +6,5 @@ chunkformer==1.2.2
 fastapi==0.165.1
 python-multipart==0.0.34
 silero-vad==6.3
+onnxruntime==1.32.0
 uvicorn==0.55.0

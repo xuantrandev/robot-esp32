@@ -24,15 +24,20 @@ GET_WEATHER_FUNCTION_DESC = {
     "function": {
         "name": "get_weather",
         "description": (
-            "Lấy dự báo thời tiết ở nhà (Bình Hòa Trung, Mộc Hóa, Long An). "
+            "Lấy thời tiết trực tuyến cho địa điểm người dùng yêu cầu. "
+            "Truyền location là tên thành phố; nếu chưa biết địa điểm thì hỏi người dùng. "
             "Dùng khi người dùng hỏi thời tiết, nhiệt độ, trời mưa hay nắng, có nên mang áo mưa... "
-            "KHÔNG truyền period khi hỏi về HÔM NAY -> trả về thời tiết hiện tại + theo giờ hôm nay. "
-            "period=tomorrow khi hỏi về NGÀY MAI -> dự báo theo giờ của ngày mai. "
+            "KHÔNG truyền period khi hỏi về HÔM NAY -> trả về thời tiết hiện tại và dự báo hôm nay. "
+            "period=tomorrow khi hỏi về NGÀY MAI -> dự báo của ngày mai. "
             "period=week khi hỏi về TUẦN NÀY / MẤY NGÀY TỚI -> dự báo từng ngày trong 7 ngày tới."
         ),
         "parameters": {
             "type": "object",
             "properties": {
+                "location": {
+                    "type": "string",
+                    "description": "Tên thành phố, ví dụ Hà Nội, Ho Chi Minh City, London.",
+                },
                 "period": {
                     "type": "string",
                     "enum": ["tomorrow", "week"],
@@ -48,6 +53,12 @@ GET_WEATHER_FUNCTION_DESC = {
 @register_function("get_weather", GET_WEATHER_FUNCTION_DESC, ToolType.SYSTEM_CTL)
 def get_weather(conn, period: str = None, location: str = None, lang: str = "vi"):
     try:
+        cfg = conn.config.get("plugins", {}).get("get_weather", {}) or {}
+        if cfg.get("provider") == "open_meteo":
+            from .open_meteo import fetch_weather
+
+            result = fetch_weather(location or cfg.get("default_location"), period)
+            return ActionResponse(Action.REQLLM, result, None)
         if period in ("tomorrow", "week"):
             r = requests.get(WEATHER_FORECAST_URL, params={"format": "text", "period": period}, timeout=20)
         else:

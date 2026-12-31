@@ -1,6 +1,7 @@
 """设备端MCP客户端定义"""
 
 import asyncio
+import threading
 from concurrent.futures import Future
 from core.utils.util import sanitize_tool_name
 from config.logger import setup_logging
@@ -17,7 +18,8 @@ class MCPClient:
         self.name_mapping = {}
         self.ready = False
         self.call_results = {}  # To store Futures for tool call responses
-        self.next_id = 1
+        self.next_id = 3
+        self.ready_event = threading.Event()
         self.lock = asyncio.Lock()
         self._cached_available_tools = None  # Cache for get_available_tools
 
@@ -53,6 +55,10 @@ class MCPClient:
     async def set_ready(self, status: bool):
         async with self.lock:
             self.ready = status
+            if status:
+                self.ready_event.set()
+            else:
+                self.ready_event.clear()
 
     async def add_tool(self, tool_data: dict):
         async with self.lock:

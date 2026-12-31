@@ -37,7 +37,7 @@ play_youtube_function_desc = {
         "name": "play_youtube",
         "description": (
             "Phát nhạc YouTube NGAY TRÊN LOA ROBOT (chính con robot đang nói chuyện) theo tên bài hát hoặc ca sĩ. "
-            "Dùng khi người dùng muốn nghe nhạc trên robot, ví dụ: 'mở bài Hương Tóc Mạ Non', 'hát bài ... cho tao nghe', "
+            "Dùng khi người dùng muốn nghe nhạc trên robot, ví dụ: 'mở bài Hương Tóc Mạ Non', 'hát bài ... cho tôi nghe', "
             "'mở nhạc Quang Lê'. Tải TỪNG bài một, hết bài tự qua bài liên quan (như playlist). "
             "Nếu người dùng chỉ nói TÊN CA SĨ (vd 'mở nhạc Sơn Tùng', 'bài nào của Đen Vâu') thì CỨ gọi với "
             "tên ca sĩ làm query — nó sẽ phát bài NỔI NHẤT của ca sĩ đó + bài liên quan, KHÔNG cần hỏi tên bài. "
@@ -284,7 +284,7 @@ def play_youtube(conn: "ConnectionHandler", query: str):
                 conn.logger.bind(tag=TAG).error(f"play_youtube: {e}")
 
         task.add_done_callback(_log_done)
-        return ActionResponse(action=Action.RECORD, result="ok", response="Để tao tìm bài đó nha")
+        return ActionResponse(action=Action.RECORD, result="ok", response="Mình đang tìm bài hát cho bạn.")
     except Exception as e:
         logger.bind(tag=TAG).error(f"play_youtube error: {e}")
         return ActionResponse(action=Action.RESPONSE, response="Mở nhạc bị lỗi rồi")
@@ -349,7 +349,7 @@ def play_youtube_seek(conn: "ConnectionHandler", seconds: int, direction: str = 
     try:
         target = seek_target(direction, seconds, where())
     except (TypeError, ValueError):
-        return ActionResponse(action=Action.RESPONSE, response="Tua tới đâu nói lại giùm tao")
+        return ActionResponse(action=Action.RESPONSE, response="Bạn muốn tua đến vị trí nào?")
     conn._yt_seek_to = target
     return ActionResponse(action=Action.RESPONSE, response=f"Ừ tua tới {_clock_words(target)} nha")
 
@@ -710,12 +710,12 @@ async def _play_queue(conn, initial_queue, start_index=0, interrupt_current=Fals
                     # Skipping on would ask again for every song in the queue, and each ask is more
                     # traffic from an address YouTube already suspects.
                     logger.bind(tag=TAG).warning(f"play_youtube: YouTube bot check on {vid} -> stop")
-                    _say(conn, "YouTube đang tạm chặn nhà mình, vài phút nữa bảo tao mở lại nha.")
+                    _say(conn, "YouTube đang tạm chặn yêu cầu. Bạn vui lòng thử lại sau vài phút nhé.")
                     break
                 if getattr(conn, "_yt_session", None) != my_session or _conn_closed(conn):
                     break
                 if not source:
-                    _say(conn, f"Bài {title} tải lỗi, tao bỏ qua nha.")
+                    _say(conn, f"Không tải được bài {title}. Mình sẽ chuyển sang bài tiếp theo nhé.")
                     continue
 
                 seek = song.get("_seek", 0)
@@ -831,7 +831,7 @@ async def _play_queue(conn, initial_queue, start_index=0, interrupt_current=Fals
 async def _play(conn, query):
     results = await asyncio.to_thread(_search, query, 3)
     if not results:
-        _say(conn, f"Tao không tìm thấy bài {query} trên YouTube.")
+        _say(conn, f"Mình chưa tìm thấy bài {query} trên YouTube.")
         return
     if not results[0].get("title"):
         results[0]["title"] = query  # preserve the original fallback (raw query) when search omits a title
@@ -850,7 +850,7 @@ async def play_media_queue(conn, songs, start_index=0):
     # interrupt_current: a web tap has no wake-word abort behind it, so this session must flush the
     # outgoing one's audio itself or the previous song just keeps playing (see _play_queue). The
     # voice path deliberately does NOT pass this -- its abort already ran, and flushing again here
-    # would drop the LLM's own "Để tao tìm bài đó nha" reply that is queued at the same moment.
+    # would drop the LLM's own "Mình đang tìm bài hát cho bạn." reply that is queued at the same moment.
     await _play_queue(conn, songs, start_index=start_index, interrupt_current=True)
 
 

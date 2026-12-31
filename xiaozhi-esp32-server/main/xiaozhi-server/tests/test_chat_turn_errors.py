@@ -22,7 +22,8 @@ from core.providers.tts.base import TTSProviderBase
 from core.providers.tts.dto.dto import SentenceType
 from plugins_func.register import Action, ActionResponse
 
-ERROR_LINE = "Đầu tao lag xíu rồi, mày hỏi lại phát nha"
+from core.utils.service_errors import ERROR_TEXT
+ERROR_LINE = ERROR_TEXT["internal"]
 
 
 class _FakeLogger:
@@ -120,13 +121,13 @@ def _start_loop():
     return loop
 
 
-def _assert_turn_ended_with_error(conn, label):
+def _assert_turn_ended_with_error(conn, label, expected=ERROR_LINE):
     items = conn.tts.drain()
     kinds = [i.sentence_type for i in items]
     texts = "".join(i.content_detail or "" for i in items if i.sentence_type == SentenceType.MIDDLE)
     assert kinds and kinds[0] == SentenceType.FIRST, f"{label}: no FIRST: {kinds}"
     assert kinds[-1] == SentenceType.LAST, f"{label}: turn never closed: {kinds}"
-    assert ERROR_LINE in texts, f"{label}: the user heard no error line: {texts!r}"
+    assert expected in texts, f"{label}: the user heard no error line: {texts!r}"
     assert len({i.sentence_id for i in items}) == 1, f"{label}: items under more than one turn"
     roles = [m.role for m in conn.dialogue.dialogue]
     assert roles[-1] == "assistant", f"{label}: dialogue ends unanswered: {roles}"
@@ -143,7 +144,7 @@ def test_memory_lookup_fails(loop):
 def test_llm_fails_on_first_chunk(loop):
     conn = _make_conn(_FailingLLM(), _Handler(), loop)
     conn.chat_turn("mấy giờ rồi")
-    _assert_turn_ended_with_error(conn, "LLM 500")
+    _assert_turn_ended_with_error(conn, "LLM 500", ERROR_TEXT["llm"])
     print("  LLM fails: error spoken, turn closed")
 
 

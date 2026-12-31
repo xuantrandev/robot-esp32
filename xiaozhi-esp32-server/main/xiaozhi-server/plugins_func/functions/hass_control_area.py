@@ -113,10 +113,10 @@ def hass_control_area(conn: "ConnectionHandler", action="turn_on", area=None, de
         where = f" {area}" if area else ""
         logger.bind(tag=TAG).info(f"Area {action}: khớp {len(matched)}, ok {len(ok)}, fail {len(fail)} ({area}/{device_type})")
         if not fail:
-            return ActionResponse(Action.RESPONSE, None, f"{verb} hết {len(ok)} {what}{where} rồi nha mày")
+            return ActionResponse(Action.RESPONSE, None, f"{verb} hết {len(ok)} {what}{where} rồi nhé")
         if ok:
             return ActionResponse(Action.RESPONSE, None,
-                                  f"{verb} được {len(ok)} {what}{where}, còn {len(fail)} cái không phản hồi nha mày")
+                                  f"{verb} được {len(ok)} {what}{where}, còn {len(fail)} cái không phản hồi. Bạn vui lòng kiểm tra lại nhé")
         return ActionResponse(Action.REQLLM, f"{verb} {what}{where} không được cái nào, chắc mạng trục trặc.", None)
 
     except Exception as e:

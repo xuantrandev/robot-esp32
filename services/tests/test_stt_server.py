@@ -119,3 +119,69 @@ def test_a_bare_outro_is_dropped(client, text):
 def test_a_command_about_a_channel_is_kept(client, text):
     FakeModel.text = text
     assert post(client, wav(1.5)) == text
+
+@pytest.mark.parametrize('language', ['auto', 'en', 'vi'])
+def test_tinyasr_language_is_forwarded(client, stt, monkeypatch, language):
+    calls = []
+    class Tiny:
+        def decode(self, path, code):
+            calls.append(code)
+            return 'Hello there' if code == 'en' else 'xin chào bạn'
+    monkeypatch.setattr(stt, 'ENGINE', 'tinyasr')
+    monkeypatch.setattr(stt, '_model', Tiny())
+    response = client.post('/v1/audio/transcriptions', data={'language': language},
+                           files={'file': ('clip.wav', wav(1.5), 'audio/wav')})
+    assert response.status_code == 200
+    assert calls == [language]
+    assert response.json()['text']
+
+
+def test_invalid_language_never_decodes(client):
+    response = client.post('/v1/audio/transcriptions', data={'language': 'fr'},
+                           files={'file': ('clip.wav', wav(1.5), 'audio/wav')})
+    assert response.status_code == 400
+    assert FakeModel.decoded == []
+
+
+def test_tinyasr_failure_is_not_silence(client, stt, monkeypatch):
+    class Broken:
+        def decode(self, path, language):
+            raise RuntimeError('failure')
+    monkeypatch.setattr(stt, 'ENGINE', 'tinyasr')
+    monkeypatch.setattr(stt, '_model', Broken())
+    response = client.post('/v1/audio/transcriptions', files={'file': ('clip.wav', wav(1.5), 'audio/wav')})
+    assert response.status_code == 503
+
+
+def test_failed_inference_removes_upload(client, stt, monkeypatch):
+    paths = []
+    def fail(path, language):
+        paths.append(path)
+        raise RuntimeError('failed')
+    monkeypatch.setattr(stt, '_transcribe', fail)
+    response = client.post('/v1/audio/transcriptions', files={'file': ('clip.wav', wav(1.5), 'audio/wav')})
+    assert response.status_code == 503
+    assert paths and not os.path.exists(paths[0])
+
+
+def test_native_calls_are_serialized(stt, monkeypatch):
+    import concurrent.futures
+    import threading
+    import time
+    active, maximum = 0, 0
+    guard = threading.Lock()
+    class Tiny:
+        def decode(self, path, language):
+            nonlocal active, maximum
+            with guard:
+                active += 1
+                maximum = max(maximum, active)
+            time.sleep(0.02)
+            with guard:
+                active -= 1
+            return 'hello'
+    monkeypatch.setattr(stt, 'ENGINE', 'tinyasr')
+    monkeypatch.setattr(stt, '_model', Tiny())
+    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+        assert list(pool.map(stt._decode, ['a', 'b', 'c'])) == ['hello'] * 3
+    assert maximum == 1

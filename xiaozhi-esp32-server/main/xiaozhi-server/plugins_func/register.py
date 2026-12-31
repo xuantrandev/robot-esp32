@@ -44,7 +44,7 @@ class ActionResponse:
 
 # What the household hears when a tool fails. An exception's own text is for the log:
 # read aloud it was "qa_weather() got an unexpected keyword argument 'foo'".
-TOOL_FAILED_LINE = "Ui, vụ này tao làm không được rồi, lát thử lại nha!"
+TOOL_FAILED_LINE = "Công cụ đang gặp sự cố. Bạn vui lòng thử lại sau nhé."
 
 
 def tool_failed(tool_name, e, action=Action.ERROR) -> ActionResponse:

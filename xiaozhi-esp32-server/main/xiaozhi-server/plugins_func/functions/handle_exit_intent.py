@@ -44,7 +44,7 @@ def handle_exit_intent(conn: "ConnectionHandler", say_goodbye: str | None = None
         # in between; LAST will finish playing -> close the session (close_after_chat). Return Action.NONE
         # so no extra text gets spoken.
         goodbye_file = conn.config.get(
-            "exit_goodbye_voice", "config/assets/goodbye.wav"
+            "exit_goodbye_voice", "config/assets/polite_goodbye.wav"
         )
         if conn.config.get("exit_goodbye_sound", False) and os.path.exists(goodbye_file):
             conn.tts.tts_text_queue.put(
@@ -60,7 +60,7 @@ def handle_exit_intent(conn: "ConnectionHandler", say_goodbye: str | None = None
 
         # Fallback (sound disabled or file missing): let the LLM/TTS speak the goodbye line as before.
         if say_goodbye is None:
-            say_goodbye = "Thôi bye mày nha, khi nào cần thì gọi tao!"
+            say_goodbye = "Tạm biệt bạn, khi cần bạn cứ gọi mình nhé!"
         logger.bind(tag=TAG).info(f"Exit intent handled:{say_goodbye}")
         return ActionResponse(
             action=Action.RESPONSE, result="Đã xử lý ý định thoát", response=say_goodbye

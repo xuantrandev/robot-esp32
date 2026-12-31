@@ -1,0 +1,3 @@
+# Limited information tools; install with the backend Python interpreter.
+beautifulsoup4==4.15.0
+ddgs==9.14.4

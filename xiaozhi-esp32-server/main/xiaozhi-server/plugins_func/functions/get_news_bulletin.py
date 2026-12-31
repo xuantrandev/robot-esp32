@@ -36,7 +36,7 @@ NEWS_SERVICE = os.environ.get("NEWS_SERVICE_URL", "http://127.0.0.1:8014")
 # Generation is fetch + one LLM pass + chunked TTS; a five-category bulletin is comfortably the
 # slowest case, so allow well beyond the ~45s a typical one takes.
 GENERATE_TIMEOUT = int(os.environ.get("NEWS_GENERATE_TIMEOUT", "300"))
-# Head start for the spoken filler ("chờ tao soạn bản tin") before the thinking loop is armed --
+# Head start for the spoken filler ("bạn chờ mình chuẩn bị bản tin") before the thinking loop is armed --
 # the filler's own audio frames stop the loop, so arming it any earlier is self-defeating.
 FILLER_GRACE_S = float(os.environ.get("NEWS_FILLER_GRACE_S", "2.5"))
 
@@ -221,7 +221,7 @@ async def _run(conn, spoken_filler=True, turn_id=None):
             # after _say() is the signal that nothing has closed this turn yet; force it closed.
             logger.bind(tag=TAG).error("news bulletin: không đọc được câu nào")
             conn.tts.stop_thinking_loop()
-            _say(conn, "Tao soạn bản tin không được, lát thử lại nghen.")
+            _say(conn, "Dịch vụ bản tin đang gặp sự cố. Bạn vui lòng thử lại sau nhé.")
             if conn.client_is_speaking:
                 conn.close_turn_if_open(conn.sentence_id, True)
         # else: a failure PARTWAY through already got its own turn opened+closed cleanly inside
@@ -230,7 +230,7 @@ async def _run(conn, spoken_filler=True, turn_id=None):
         logger.bind(tag=TAG).error(f"news bulletin lỗi: {e}")
         try:
             conn.tts.stop_thinking_loop()   # else it would keep looping with nothing coming
-            _say(conn, "Tao soạn bản tin không được, lát thử lại nghen.")
+            _say(conn, "Dịch vụ bản tin đang gặp sự cố. Bạn vui lòng thử lại sau nhé.")
             if conn.client_is_speaking:
                 conn.close_turn_if_open(conn.sentence_id, True)
         except Exception:
@@ -250,7 +250,7 @@ def get_news_bulletin(conn: "ConnectionHandler", spoken_filler=True):
         # Answer immediately so the wait isn't silent (same idea as play_youtube's "đang tải"),
         # then the finished bulletin is queued onto this same turn when the service returns.
         return ActionResponse(
-            action=Action.RECORD, result="ok", response="Chờ tao soạn bản tin chút nha."
+            action=Action.RECORD, result="ok", response="Bạn chờ mình chuẩn bị bản tin một chút nhé."
         )
     except Exception as e:
         logger.bind(tag=TAG).error(f"get_news_bulletin error: {e}")

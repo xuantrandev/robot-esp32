@@ -1,3 +1,4 @@
+from core.utils.service_errors import ERROR_TEXT, notify_service_error, supports_local_errors
 import os
 import io
 import wave
@@ -102,6 +103,8 @@ class ASRProviderBase(ABC):
                 wav_data = self._pcm_to_wav(combined_pcm_data)
 
             # 定义ASR任务
+            recognition_turn = conn.sentence_id
+            recognition_generation = getattr(conn, "_listen_generation", 0)
             asr_task = self.speech_to_text_wrapper(
                 asr_audio_task, conn.session_id, conn.audio_format
             )
@@ -118,12 +121,32 @@ class ASRProviderBase(ABC):
                 asr_result = await asr_task
                 voiceprint_result = None
 
+            if (conn.sentence_id != recognition_turn or
+                    getattr(conn, "_listen_generation", 0) != recognition_generation):
+                return
+
             # 记录识别结果 - 检查是否为异常
             if isinstance(asr_result, Exception):
                 logger.bind(tag=TAG).error(f"ASR Recognition failed: {asr_result}")
-                raw_text = ""
+                raw_text = None
             else:
                 raw_text, _ = asr_result
+
+            if raw_text is None:
+                # Silence is an empty string; None represents a failed recognizer.
+                import uuid
+                from core.providers.tts.dto.dto import TTSMessageDTO, SentenceType, ContentType
+                failed_turn = str(uuid.uuid4().hex)
+                conn.sentence_id = failed_turn
+                conn.client_abort = False
+                self.stop_ws_connection()
+                if supports_local_errors(conn):
+                    await notify_service_error(conn, "stt", failed_turn)
+                else:
+                    for kind, detail in ((SentenceType.FIRST, None), (SentenceType.MIDDLE, ERROR_TEXT["stt"]), (SentenceType.LAST, None)):
+                        conn.tts.tts_text_queue.put(TTSMessageDTO(sentence_id=failed_turn, sentence_type=kind,
+                            content_type=ContentType.TEXT if detail else ContentType.ACTION, content_detail=detail))
+                return
 
             if isinstance(voiceprint_result, Exception):
                 logger.bind(tag=TAG).error(f"Voiceprint recognition failed: {voiceprint_result}")

@@ -23,56 +23,9 @@ TAG = __name__
 WAKEUP_CONFIG = {
     "refresh_time": 10,
     "responses": [
-        "Gì đó mày?",
-        "Đậu xanh, gọi tao chi?",
-        "Tao nghe nè, nói lẹ.",
-        "Cái gì cha nội?",
-        "Trời thần, gì gấp dữ vậy?",
-        "Nói đi, đừng có ngập ngừng.",
-        "Đìu mé gọi chi đó?",
-        "Gì nữa đây trời?",
-        "Tao đây, nói coi.",
-        "Mồ tổ, có gì nói lẹ.",
-        "Khỉ gió, gì đó mày?",
-        "Ơi, gì kêu tao?",
-        "Nói lẹ tao bận lắm nha.",
-        "Trời đất, gì nữa?",
-        "Hửm? Gì đó cưng?",
-        "Cái gì mà gọi quá trời?",
-        "Đậu má, nói coi nào.",
-        "Gì? Tao nghe rõ rồi, nói đi.",
-        "Ờ tao nè, sao?",
-        "Gọi chi gọi hoài vậy trời?",
-        "Nói nhanh, tao rảnh chút thôi.",
-        "Gì vậy ông nội?",
-        "Trời thần đất lở, gì nữa đây?",
-        "Có gì hot nói tao nghe coi.",
-        "Ờ ờ, gì đó nói lẹ.",
-        "Mày gọi tao chi giờ này?",
-        "Cái gì mà bí mật dữ?",
-        "Nói đại đi, đừng làm màu.",
-        "Gì, lại nhờ tao hả?",
-        "Tao đây cưng, muốn gì?",
-        "Đậu xanh rau má, gì đó?",
-        "Ủa gì kêu tao chi?",
-        "Nói coi, tao hóng nè.",
-        "Gì mà kêu ngọt vậy, có chuyện hả?",
-        "Khỉ khô, gì nói lẹ tao nghe.",
-        "Sao? Bày trò gì nữa đây?",
-        "Tao sẵn sàng nè, phán đi.",
-        "Gì đó, lại quên tắt đèn hả?",
-        "Ơi, có tao, nói gì nói.",
-        "Trời má ơi gì nữa trời.",
-        "Gì vậy trùm?",
-        "Nói lẹ kẻo tao ngủ gục giờ.",
-        "Hửm, kiếm tao chi?",
-        "Gì mà gọi gấp như cháy nhà vậy?",
-        "Tao nghe đây, xả đi.",
-        "Ờ, sếp gọi gì em?",
-        "Cái gì nữa ông tướng?",
-        "Nói coi, đừng có úp mở.",
-        "Gì đó, muốn nghe nhạc hả?",
-        "Tao đây nè, làm gì làm lẹ.",
+        "Mình đang nghe, bạn cần giúp gì?",
+        "Chào bạn, mình có thể giúp gì cho bạn?",
+        "Mình đây, bạn nói nhé.",
     ],
 }
 
@@ -201,12 +154,12 @@ async def checkWakeupWords(conn: "ConnectionHandler", text):
 
     # 获取唤醒词回复配置
     response = wakeup_words_config.get_wakeup_response(voice)
-    if not response or not response.get("file_path"):
+    if not response or not response.get("file_path") or response.get("text") not in WAKEUP_CONFIG["responses"]:
         response = {
             "voice": "default",
-            "file_path": "config/assets/wakeup_words_short.wav",
+            "file_path": "config/assets/polite_wakeup.wav",
             "time": 0,
-            "text": "Tao đây, nói coi.",
+            "text": "Mình đây, bạn nói nhé.",
         }
 
     # 获取音频数据

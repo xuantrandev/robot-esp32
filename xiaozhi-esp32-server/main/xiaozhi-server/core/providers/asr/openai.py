@@ -82,5 +82,5 @@ class ASRProvider(ASRProviderBase):
                 
         except Exception as e:
             logger.bind(tag=TAG).error(f"Speech recognition failed: {e}")
-            return "", None
+            return None, None
         

@@ -71,7 +71,7 @@ def play_music(conn: "ConnectionHandler", song_name: str):
         task.add_done_callback(handle_done)
 
         return ActionResponse(
-            action=Action.RECORD, result="Đã nhận lệnh", response="Đang mở nhạc cho mày nè"
+            action=Action.RECORD, result="Đã nhận lệnh", response="Mình đang mở nhạc cho bạn."
         )
     except Exception as e:
         conn.logger.bind(tag=TAG).error(f"Error handling music intent: {e}")

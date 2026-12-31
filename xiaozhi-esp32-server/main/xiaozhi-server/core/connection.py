@@ -27,6 +27,7 @@ from core.utils.modules_initialize import (
     initialize_asr,
 )
 from core.handle.reportHandle import report, enqueue_tool_report
+from core.providers.tools.device_mcp.readiness import wait_for_device_tools, with_device_instructions
 from core.providers.tts.default import DefaultTTS
 from concurrent.futures import ThreadPoolExecutor
 from core.utils.dialogue import Message, Dialogue
@@ -43,6 +44,8 @@ from config.manage_api_client import DeviceNotFoundException, DeviceBindExceptio
 from core.utils.prompt_manager import PromptManager
 from core.utils.voiceprint_provider import VoiceprintProvider
 from core.utils.util import get_system_error_response, redacted
+from core.utils.speech_policy import polite_prompt
+from core.utils.service_errors import ERROR_TEXT, notify_service_error_from_worker
 from core.utils import textUtils
 
 
@@ -1038,7 +1041,7 @@ class ConnectionHandler:
             asyncio.run_coroutine_threadsafe(self.func_handler._initialize(), self.loop)
 
     def change_system_prompt(self, prompt):
-        self.prompt = prompt
+        self.prompt = polite_prompt(prompt)
         # 更新系统prompt至上下文
         self.dialogue.update_system_message(self.prompt)
 
@@ -1073,21 +1076,25 @@ class ConnectionHandler:
         """The user interrupted this turn, or a newer turn (barge-in, a new question) took over."""
         return self.client_abort or self.sentence_id != sentence_id
 
-    def _end_turn_with_error(self, sentence_id, depth):
+    def _end_turn_with_error(self, sentence_id, depth, code="internal"):
         """Speak the error line for a failed LLM pass and, for the top-level pass, close the
         turn. A turn the user has already replaced says nothing: its words would land in the
         new answer."""
-        if self.sentence_id != sentence_id:
+        if self.sentence_id != sentence_id or getattr(self, "client_abort", False):
             return
-        error_text = get_system_error_response(self.config)
-        self.tts.tts_text_queue.put(
-            TTSMessageDTO(
-                sentence_id=sentence_id,
-                sentence_type=SentenceType.MIDDLE,
-                content_type=ContentType.TEXT,
-                content_detail=error_text,
+        error_text = ERROR_TEXT[code] if code != "internal" else get_system_error_response(self.config)
+        local_notice = notify_service_error_from_worker(self, code, sentence_id)
+        if self.sentence_id != sentence_id or getattr(self, "client_abort", False):
+            return
+        if not local_notice:
+            self.tts.tts_text_queue.put(
+                TTSMessageDTO(
+                    sentence_id=sentence_id,
+                    sentence_type=SentenceType.MIDDLE,
+                    content_type=ContentType.TEXT,
+                    content_detail=error_text,
+                )
             )
-        )
         # The next request must not carry an unanswered user (or tool) message.
         last = self.dialogue.dialogue[-1] if self.dialogue.dialogue else None
         if last is not None and last.role in ("user", "tool"):
@@ -1150,6 +1157,10 @@ class ConnectionHandler:
                 )
             )
 
+        # chat runs on a worker: allow async device discovery to finish before the first turn.
+        if depth == 0:
+            wait_for_device_tools(self)
+
         # Define intent functions
         functions = None
         # 达到最大深度时，禁用工具调用，强制 LLM 直接回答
@@ -1166,6 +1177,7 @@ class ConnectionHandler:
 
         response_message = []
 
+        failure_stage = "internal"
         try:
             # 使用带记忆的对话
             memory_str = None
@@ -1176,25 +1188,27 @@ class ConnectionHandler:
                 )
                 memory_str = future.result()
 
+            llm_dialogue = with_device_instructions(
+                self, self.dialogue.get_llm_dialogue_with_memory(
+                    memory_str, self.config.get("voiceprint", {})
+                ),
+            )
+            failure_stage = "llm"
             if self.intent_type == "function_call" and functions is not None:
                 # 使用支持functions的streaming接口
                 llm_responses = self.llm.response_with_functions(
                     self.session_id,
-                    self.dialogue.get_llm_dialogue_with_memory(
-                        memory_str, self.config.get("voiceprint", {})
-                    ),
+                    llm_dialogue,
                     functions=functions,
                 )
             else:
                 llm_responses = self.llm.response(
                     self.session_id,
-                    self.dialogue.get_llm_dialogue_with_memory(
-                        memory_str, self.config.get("voiceprint", {})
-                    ),
+                    llm_dialogue,
                 )
         except Exception as e:
             self.logger.bind(tag=TAG).error(f"LLM Processing error {query}: {e}")
-            self._end_turn_with_error(current_sentence_id, depth)
+            self._end_turn_with_error(current_sentence_id, depth, code=failure_stage)
             return None
 
         # 处理流式响应
@@ -1271,7 +1285,7 @@ class ConnectionHandler:
                         )
         except Exception as e:
             self.logger.bind(tag=TAG).error(f"LLM stream processing error: {e}")
-            self._end_turn_with_error(current_sentence_id, depth)
+            self._end_turn_with_error(current_sentence_id, depth, code="llm")
             return
         if self.sentence_id != current_sentence_id:
             # A newer turn took over mid-stream. Anything written now would land after its
@@ -1407,7 +1421,7 @@ class ConnectionHandler:
                         )
                         # 超时时返回错误响应，避免整个流程卡死
                         tool_results.append((
-                            ActionResponse(action=Action.ERROR, result="Ui, mạng đang trục trặc chút, lát thử lại nha!"),
+                            ActionResponse(action=Action.ERROR, result="Công cụ chưa phản hồi yêu cầu. Bạn vui lòng thử lại sau nhé."),
                             tool_call_data
                         ))
                         # 上报工具调用错误
