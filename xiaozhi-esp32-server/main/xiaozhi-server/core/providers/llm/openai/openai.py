@@ -144,6 +144,7 @@ class LLMProvider(LLMProviderBase):
         if model_key_msg:
             logger.bind(tag=TAG).error(model_key_msg)
         self.client = openai.OpenAI(
+            max_retries=config.get("max_retries", 2),
             api_key=self.api_key,
             base_url=self.base_url,
             timeout=custom_timeout,

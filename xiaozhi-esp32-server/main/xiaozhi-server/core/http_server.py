@@ -9,7 +9,8 @@ TAG = __name__
 
 
 class SimpleHttpServer:
-    def __init__(self, config: dict):
+    def __init__(self, config: dict, ws_server=None):
+        self.ws_server = ws_server
         self.config = config
         self.logger = setup_logging()
         self.ota_handler = OTAHandler(config)
@@ -42,7 +43,9 @@ class SimpleHttpServer:
             port = int(server_config.get("http_port", 8003))
 
             if port:
-                app = web.Application()
+                app = web.Application(client_max_size=65536)
+                from core.api.ai_admin import Admin
+                Admin(self.config, self.ws_server).register(app)
 
                 if not read_config_from_api:
                     # 如果没有开启智控台，只是单模块运行，就需要再添加简单OTA接口，用于下发websocket接口
